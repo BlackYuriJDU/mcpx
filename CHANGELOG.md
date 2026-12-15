@@ -18,6 +18,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `install.sh` now ends with a clear next step: `mcpx scan`, or the full path to the binary when the install directory is not on your PATH. New [docs/install.md](docs/install.md) lists ways to try `mcpx scan` without installing (Go, Docker), and `packaging/homebrew/mcpx.rb` holds the formula for a future Homebrew tap (#65).
 - README: add "Status and limits" and "Help wanted" sections (#270).
 
 ## [0.4.0] - 2026-12-12

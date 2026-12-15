@@ -4,6 +4,7 @@ Start with the [README](../README.md) to install mcpx and run a first gateway.
 
 | Page | Covers |
 |---|---|
+| [Install and try mcpx](install.md) | Run `mcpx scan` without installing: Go, Docker, Homebrew, install script |
 | [Configuration](configuration.md) | The config file, flags, reloading, auth, secrets, TLS, rate limits, CORS, circuit breaker, cache |
 | [Policy and tool integrity](policy.md) | Allow and deny lists, argument rules, per-client policies, tool pinning |
 | [Transports and size limits](transports.md) | Streaming, stdio servers, OpenAPI backends, request and reply limits |

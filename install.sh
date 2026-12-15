@@ -102,7 +102,12 @@ mv -f "$INSTALL_DIR/.mcpx.new" "$INSTALL_DIR/mcpx"
 installed=$("$INSTALL_DIR/mcpx" --version) || die "installed $INSTALL_DIR/mcpx but it does not run on this system"
 say "installed $installed to $INSTALL_DIR/mcpx"
 case ":$PATH:" in
-*":$INSTALL_DIR:"*) ;;
-*) say "note: $INSTALL_DIR is not on your PATH; add it, e.g. export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+*":$INSTALL_DIR:"*)
+	say "next: run  mcpx scan"
+	;;
+*)
+	say "$INSTALL_DIR is not on your PATH, so a bare 'mcpx' will not be found yet."
+	say "next: run  $INSTALL_DIR/mcpx scan"
+	say "to use plain 'mcpx', add it to your PATH:  export PATH=\"$INSTALL_DIR:\$PATH\""
+	;;
 esac
-say "try it: mcpx scan"
