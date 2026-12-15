@@ -24,16 +24,17 @@ mcpx itself is small: 4 stars at the time of writing, one maintainer, a 0.x rele
 Honest differences:
 
 - The three others are older and far more widely used. Snyk and Cisco are company projects with dedicated security teams. If you need vendor support, a broader scope (skills for Snyk) or LLM-based analysis (Cisco, mcp-shield with a key), choose one of them.
+- mcp-shield has had no push since April 2025, so check that it still works with your clients before relying on it.
 - mcpx is rules only. That makes it fast, repeatable and free of API keys, but it matches known patterns: a paraphrased attack or a new technique can pass. A clean scan is not proof (see [limits](limits.md)).
-- mcpx is a single Go binary, so there is no Python or Node runtime to install.
+- mcpx is a single Go binary (the Linux amd64 release binary is about 17 MB, a 6.7 MB download), so there is no Python or Node runtime to install. Cisco mcp-scanner and mcp-shield need Python or Node; Snyk also ships a standalone binary.
 - mcpx can turn findings into a blocking policy: `mcpx scan --emit-config` writes a gateway config that denies every tool with a high or critical finding. We did not find an equivalent in the other three READMEs.
-- All of these tools start your stdio servers to read their tool lists. Run any of them on configs you trust, or inside a sandbox.
+- Most of these tools start your stdio servers to read their tool lists (Cisco's static mode reads saved JSON instead). Run them on configs you trust, or inside a sandbox.
 
 ## Gateways
 
 | | mcpx gateway | [agentgateway](https://github.com/agentgateway/agentgateway) | [ThinkWatch](https://github.com/ThinkWatchProject/ThinkWatch) |
 |---|---|---|---|
-| **Stars** | 4 | 6,826 | 818 |
+| **Stars** | 4 | 6,827 | 819 |
 | **Language** | Go | Rust | Rust |
 | **License** | MIT | Apache-2.0 | Business Source License 1.1 (source-available) |
 | **What it is** | An MCP-only gateway: one binary, one YAML file | A proxy for LLM, MCP and A2A traffic with RBAC (CEL policies), rate limits and OpenTelemetry | A self-hosted AI API and MCP gateway for organizations: SSO, RBAC, per-user identity, budgets, cost accounting, audit logs, content guards |
@@ -43,17 +44,9 @@ Honest differences:
 - ThinkWatch's license has commercial limits above certain thresholds (see its README); mcpx is plain MIT.
 - Not verified: performance of any gateway, and how the setups compare in practice. We have not run the others.
 
-## Other MCP gateways (earlier comparison)
+## Two other gateways
 
-Our summary of each project's public documentation, from before this page was extended. These may be out of date.
+Short notes from each project's own README, checked 2026-12-14. We have not run them.
 
-| | mcpx | Microsoft MCP Gateway | Docker MCP Gateway | Kong AI MCP Proxy |
-|---|---|---|---|---|
-| **Setup time** | 5 minutes | Hours (K8s required) | Docker Desktop | Kong cluster |
-| **Dependencies** | Single static binary | Kubernetes, Azure | Docker | Kong, Lua runtime |
-| **Config** | One YAML file | CRDs + Helm charts | UI + profiles | kong.yaml + plugins |
-| **Binary size** | About 16 MB | Cluster | Docker image | Full gateway |
-| **Target users** | Devs & small teams | Enterprise Azure | Docker users | Existing Kong users |
-| **Prometheus metrics** | Built-in | Via adapter | Via Docker | Via plugin |
-| **Deep health checks** | Per-backend | No | No | Via plugin |
-| **License** | MIT | MIT | Apache 2.0 | Apache 2.0 |
+- [Microsoft MCP Gateway](https://github.com/microsoft/mcp-gateway) (942 stars, MIT): a reverse proxy and management layer for MCP servers on Kubernetes, with adapter routing, authorization and lifecycle management. It needs a cluster; mcpx is one binary you run anywhere.
+- [Docker MCP Gateway](https://github.com/docker/mcp-gateway) (1,671 stars, MIT): the `docker mcp` CLI plugin behind Docker Desktop's MCP Toolkit. It runs catalog MCP servers as isolated containers and handles secrets and OAuth. If you already live in Docker Desktop, it fits well; mcpx does not run your servers in containers.

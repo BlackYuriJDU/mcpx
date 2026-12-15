@@ -10,15 +10,13 @@
 curl -fsSL https://raw.githubusercontent.com/rohitgollarahalli/mcpx/main/install.sh | sh && ~/.local/bin/mcpx scan
 ```
 
-`mcpx scan` finds the MCP servers set up in Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Cline. It connects to each one the way your client does and reads every tool definition (descriptions, parameter schemas, server instructions). It flags known attacks on AI agents: hidden Unicode, prompt injection, data exfiltration, tool shadowing and rug pulls. It is one static binary that needs no account, API key or LLM, and it never calls a tool.
-
-<!-- REAL-FINDING: replace with a real, permitted finding or the aggregate result from the private scan when the user approves it -->
+`mcpx scan` finds the MCP servers set up in Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI and Cline. It connects to each one the way your client does and reads every tool definition (descriptions, parameter schemas, server instructions). It flags known attacks on AI agents: hidden Unicode, prompt injection, data exfiltration, tool shadowing and, with `--baseline`, rug pulls (tools that change after you approved them). It is one static binary that needs no account, API key or LLM, and it never calls a tool.
 
 <p align="center">
   <img src="docs/images/scan-demo.gif" alt="Terminal recording of mcpx scan examples/scan/mcp.json: it finds a critical hidden-unicode finding and high-severity exfiltration, prompt-injection and tool-shadowing findings in two poisoned MCP servers" width="820">
 </p>
 
-<sub>Output (long lines cut) from the deliberately malicious demo servers in <a href="examples/poisoned-mcp">examples/poisoned-mcp</a>, via <code>mcpx scan examples/scan/mcp.json</code>.</sub>
+<sub>Output (long lines cut) from the deliberately malicious demo servers in <a href="examples/poisoned-mcp">examples/poisoned-mcp</a>, via <code>mcpx scan examples/scan/mcp.json</code>. To run it yourself, use a clone of this repo; Go is needed only because the demo servers are built with <code>go run</code>. On Windows, download the zip from <a href="https://github.com/rohitgollarahalli/mcpx/releases">Releases</a>.</sub>
 
 <details>
 <summary>The same output as text (one of the two demo servers)</summary>
@@ -83,7 +81,13 @@ mcpx is a 0.x project and defaults can still change between releases. It does no
 
 ## Contributing and security
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks to run and how PRs are reviewed. Look for [good first issues](https://github.com/rohitgollarahalli/mcpx/labels/good%20first%20issue). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks to run and how PRs are reviewed. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Help wanted:
+
+- [Good first issues](https://github.com/rohitgollarahalli/mcpx/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+- [Help wanted](https://github.com/rohitgollarahalli/mcpx/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+- [Roadmap: what we are working on and where to help (#103)](https://github.com/rohitgollarahalli/mcpx/issues/103)
 
 To report a vulnerability, use [GitHub Security Advisories](https://github.com/rohitgollarahalli/mcpx/security/advisories/new), not a public issue. See [SECURITY.md](SECURITY.md).
 
