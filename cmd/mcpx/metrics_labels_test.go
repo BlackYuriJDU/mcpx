@@ -67,3 +67,60 @@ func TestMetricLabelHelpers(t *testing.T) {
 		t.Errorf("odd HTTP method = %q", got)
 	}
 }
+
+// The method label reads Mcp-Method, the header from the MCP specification
+// (revision 2026-07-28), and falls back to the older X-MCP-Method. When
+// Mcp-Method is sent it decides alone: a value that is not a known MCP method
+// gives the HTTP method, so a client cannot create new series (#296).
+func TestMetricMethodMcpMethodHeader(t *testing.T) {
+	cases := []struct {
+		name       string
+		mcpMethod  string // Mcp-Method; "" = not sent
+		xMCPMethod string // X-MCP-Method; "" = not sent
+		want       string
+	}{
+		{"Mcp-Method known", "tools/list", "", "tools/list"},
+		{"Mcp-Method unknown", "evil/1", "", "POST"},
+		{"X-MCP-Method alone", "", "tools/call", "tools/call"},
+		{"both sent, Mcp-Method wins", "tools/list", "tools/call", "tools/list"},
+		{"Mcp-Method unknown beats X-MCP-Method", "evil/1", "tools/call", "POST"},
+		{"neither", "", "", "POST"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/mcp/fs", nil)
+			if tc.mcpMethod != "" {
+				r.Header.Set("Mcp-Method", tc.mcpMethod)
+			}
+			if tc.xMCPMethod != "" {
+				r.Header.Set("X-MCP-Method", tc.xMCPMethod)
+			}
+			if got := metricMethod(r, true); got != tc.want {
+				t.Errorf("metricMethod = %q, want %q", got, tc.want)
+			}
+			if got := metricMethod(r, false); got != "POST" {
+				t.Errorf("useHeader=false must ignore both headers, got %q", got)
+			}
+		})
+	}
+}
+
+// End to end through the middleware: a spec client sending Mcp-Method is
+// counted under its MCP method, not as plain POST (#296).
+func TestMetricsMiddlewareCountsMcpMethodHeader(t *testing.T) {
+	mc := metrics.New()
+	h := metricsMiddleware(mc, map[string]bool{"fs": true}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	r := httptest.NewRequest(http.MethodPost, "/mcp/fs", nil)
+	r.Header.Set("Mcp-Method", "tools/list")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+
+	body := scrape(t, mc)
+	if !strings.Contains(body, `server="fs",method="tools/list"`) {
+		t.Fatalf("Mcp-Method request not labeled tools/list:\n%s", body)
+	}
+	if strings.Contains(body, `server="fs",method="POST"`) {
+		t.Fatalf("Mcp-Method request counted as plain POST:\n%s", body)
+	}
+}
