@@ -84,13 +84,15 @@ Emit one OpenTelemetry span per request, exported over **OTLP/HTTP** to Jaeger, 
 tracing:
   enabled: true
   exporter: otlp            # otlp (OTLP/HTTP, default) | stdout (debug)
-  endpoint: localhost:4318  # OTLP/HTTP collector
+  endpoint: localhost:4318  # OTLP/HTTP collector, host:port without a scheme
   service_name: mcpx        # optional (default "mcpx")
   sample_ratio: 1.0         # optional, 0.0-1.0 (default 1.0)
   insecure: true            # optional, plain HTTP; set false for TLS
   headers:                  # optional, e.g. auth for a hosted collector
     authorization: "Bearer ..."
 ```
+
+`endpoint` is the collector's `host:port`, with no `http://` or `https://`: the scheme comes from `insecure`. An endpoint with a scheme fails the config load.
 
 Tracing is strictly opt-in: when disabled (the default) it is a no-op with negligible overhead, and no exporter connection is made. It uses the OTLP/HTTP exporter (not gRPC) to keep the binary lean. Settings are read once at startup, so changing them needs a restart.
 

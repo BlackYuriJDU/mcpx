@@ -239,7 +239,8 @@ type TracingConfig struct {
 	// "stdout" (prints spans to stdout, for local debugging).
 	Exporter string `yaml:"exporter"`
 	// Endpoint is the OTLP/HTTP collector address (host:port, default port
-	// 4318). Required when exporter is "otlp".
+	// 4318), without a scheme: Insecure picks http or https. Required when
+	// exporter is "otlp"; a value containing "://" fails validation.
 	Endpoint string `yaml:"endpoint"`
 	// ServiceName is reported as service.name on every span (default "mcpx").
 	ServiceName string `yaml:"service_name"`
@@ -1241,6 +1242,12 @@ func (c *Config) Validate() error {
 		}
 		if tr.Exporter != "stdout" && tr.Endpoint == "" {
 			return fmt.Errorf("tracing.endpoint is required when tracing.exporter is \"otlp\"")
+		}
+		// The OTLP/HTTP exporter takes host:port and adds the scheme itself
+		// (from tracing.insecure), so a URL here loads but never exports.
+		// The value is not echoed: a URL may carry a user name or password.
+		if tr.Exporter != "stdout" && strings.Contains(tr.Endpoint, "://") {
+			return fmt.Errorf("tracing.endpoint must be host:port without a scheme, for example localhost:4318; use tracing.insecure: false for HTTPS")
 		}
 		if tr.SampleRatio != nil {
 			// NaN compares false to both bounds, so check it before the range.

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -673,6 +674,65 @@ tracing:
 	if _, err := loadFromStringErr(stdoutOK); err != nil {
 		t.Errorf("stdout exporter without endpoint should be valid, got %v", err)
 	}
+}
+
+// tracing.endpoint is host:port. A URL with a scheme used to load and then
+// fail every export, so it now fails the load, without echoing the value
+// (which may hold a user name or password) (#299).
+func TestValidateTracingEndpointScheme(t *testing.T) {
+	tracingYAML := func(exporter, endpoint string, enabled bool) string {
+		y := "servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n"
+		y += fmt.Sprintf("  enabled: %t\n", enabled)
+		if exporter != "" {
+			y += "  exporter: " + exporter + "\n"
+		}
+		y += fmt.Sprintf("  endpoint: %q\n", endpoint)
+		return y
+	}
+
+	for _, ep := range []string{
+		"http://127.0.0.1:4318",
+		"https://collector.example.com:4318",
+		"HTTP://localhost:4318",
+		"https://alice:s3cret@collector.example.com:4318",
+	} {
+		t.Run("rejects "+ep, func(t *testing.T) {
+			for _, exporter := range []string{"", "otlp"} {
+				_, err := loadFromStringErr(tracingYAML(exporter, ep, true))
+				if err == nil {
+					t.Fatalf("exporter %q: endpoint %q loaded, want an error", exporter, ep)
+				}
+				msg := err.Error()
+				if !strings.Contains(msg, "tracing.endpoint") || !strings.Contains(msg, "localhost:4318") {
+					t.Errorf("error = %q, want it to name tracing.endpoint and show the host:port form", msg)
+				}
+				for _, leak := range []string{"alice", "s3cret", "collector.example.com", "127.0.0.1"} {
+					if strings.Contains(msg, leak) {
+						t.Errorf("error = %q, must not echo the configured value (found %q)", msg, leak)
+					}
+				}
+			}
+		})
+	}
+
+	for _, ep := range []string{"localhost:4318", "collector", "collector.example.com", "[::1]:4318", "10.0.0.5:4318"} {
+		t.Run("accepts "+ep, func(t *testing.T) {
+			if _, err := loadFromStringErr(tracingYAML("otlp", ep, true)); err != nil {
+				t.Errorf("endpoint %q rejected: %v", ep, err)
+			}
+		})
+	}
+
+	t.Run("unchanged when tracing is off", func(t *testing.T) {
+		if _, err := loadFromStringErr(tracingYAML("otlp", "http://127.0.0.1:4318", false)); err != nil {
+			t.Errorf("disabled tracing with a URL endpoint should load, got %v", err)
+		}
+	})
+	t.Run("unchanged for the stdout exporter", func(t *testing.T) {
+		if _, err := loadFromStringErr(tracingYAML("stdout", "http://127.0.0.1:4318", true)); err != nil {
+			t.Errorf("stdout exporter ignores the endpoint and should load, got %v", err)
+		}
+	})
 }
 
 func TestValidateRateLimitRPS(t *testing.T) {
