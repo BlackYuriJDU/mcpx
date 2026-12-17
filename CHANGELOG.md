@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `/health` `uptime` now counts from when the process started, so a config reload (`SIGHUP` or `-watch`) no longer resets it to zero. It now agrees with `mcpx_uptime_seconds` in `/metrics` (#298).
+
 - Stdio servers now keep running on reload when `args` changes between omitted and `[]`, or when a different limit sets the same reply size cap (#206).
 
 - A cached tool's JSON reply that stalls past `request_timeout`, or is cut by a connection reset before its body is complete, now gets the documented `502` JSON-RPC error instead of a dropped connection. This applies to the request that makes the backend call (the cache leader) for a reply within `cache.max_body_bytes`; a request that waited for the leader and then calls the backend itself, and an over-size reply, still get the cut reply as before. A reset is not counted for the circuit breaker, except a half-open probe that resets before its first byte, which counts as the failed probe (#263).

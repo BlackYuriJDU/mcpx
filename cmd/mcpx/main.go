@@ -60,6 +60,11 @@ var (
 	date    = "unknown"
 )
 
+// processStart is when the process started. /health counts its uptime from
+// here, so a config reload, which builds a new health checker, does not reset
+// it (#298). A variable so that a test can move it back instead of sleeping.
+var processStart = time.Now()
+
 func main() {
 	// CLI flags
 	configPath := flag.String("c", "mcpx.yaml", "path to config file")
@@ -373,7 +378,7 @@ func assembleHandlerWith(cfg *config.Config, gw *proxy.Gateway, al *audit.Logger
 		}
 		healthServers = append(healthServers, hs)
 	}
-	checker := health.NewChecker(healthServers, version)
+	checker := health.NewChecker(healthServers, version, processStart)
 
 	// Assemble middleware chain (outermost first): CORS -> Metrics -> Auth -> Global rate limit -> Body limit -> Per-tool rate limit -> Gateway.
 	var handler http.Handler
