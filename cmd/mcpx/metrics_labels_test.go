@@ -216,3 +216,45 @@ func TestMetricLabelHelpers(t *testing.T) {
 		t.Errorf("odd HTTP method = %q", got)
 	}
 }
+
+func TestMetricMethodMcpMethodHeader(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{"Mcp-Method known", map[string]string{"Mcp-Method": "tools/list"}, "tools/list"},
+		{"Mcp-Method unknown falls back to HTTP method", map[string]string{"Mcp-Method": "evil/1"}, "POST"},
+		{"X-MCP-Method still works", map[string]string{"X-MCP-Method": "tools/list"}, "tools/list"},
+		{"Mcp-Method wins over X-MCP-Method", map[string]string{"Mcp-Method": "tools/call", "X-MCP-Method": "tools/list"}, "tools/call"},
+		{"unknown Mcp-Method does not fall through to X-MCP-Method", map[string]string{"Mcp-Method": "evil/1", "X-MCP-Method": "tools/list"}, "POST"},
+		{"no header", nil, "POST"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/mcp/fs", nil)
+			for k, v := range tt.headers {
+				r.Header.Set(k, v)
+			}
+			if got := metricMethod(r, true); got != tt.want {
+				t.Errorf("metricMethod = %q, want %q", got, tt.want)
+			}
+			// Refusals happen before auth: the header must never set the label there.
+			if got := metricMethod(r, false); got != "POST" {
+				t.Errorf("refused path must ignore the headers, got %q", got)
+			}
+		})
+	}
+}
+
+func TestMetricsMiddlewareMcpMethodLabel(t *testing.T) {
+	mc := metrics.New()
+	h := metricsMiddleware(mc, map[string]bool{"fs": true}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	r := httptest.NewRequest(http.MethodPost, "/mcp/fs", nil)
+	r.Header.Set("Mcp-Method", "tools/list")
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if body := scrape(t, mc); !strings.Contains(body, `server="fs",method="tools/list"`) {
+		t.Fatalf("Mcp-Method not used as the method label:\n%s", body)
+	}
+}

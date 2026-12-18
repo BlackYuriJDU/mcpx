@@ -805,11 +805,18 @@ func metricServer(configured map[string]bool, path string) string {
 }
 
 // metricMethod returns the method metric label: a known MCP method from the
-// X-MCP-Method header (only when useHeader is set), else a standard HTTP
-// method, else "OTHER". Both sources are client-chosen.
+// request headers (only when useHeader is set), else a standard HTTP method,
+// else "OTHER". The header is Mcp-Method, from MCP 2026-07-28; the older
+// X-MCP-Method is read only when Mcp-Method is absent, so a client that sends
+// both is labelled by Mcp-Method. Every source is client-chosen, so only a
+// known method becomes a label.
 func metricMethod(r *http.Request, useHeader bool) string {
 	if useHeader {
-		if m := r.Header.Get("X-MCP-Method"); mcp.KnownMethod(m) {
+		m := r.Header.Get("Mcp-Method")
+		if m == "" {
+			m = r.Header.Get("X-MCP-Method")
+		}
+		if mcp.KnownMethod(m) {
 			return m
 		}
 	}
