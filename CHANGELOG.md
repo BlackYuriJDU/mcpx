@@ -16,6 +16,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A `tracing.endpoint` that contains a scheme, such as `http://localhost:4318`, now fails the config load with an error that shows the `host:port` form. Such a config started before, but every trace export failed. **Upgrade note:** remove the `http://` or `https://` from `tracing.endpoint` (use `tracing.insecure: false` for HTTPS), or the gateway will not start; a rejected reload keeps the running config (#299).
+
 - `uptime` in `/health` no longer goes back to zero on a config reload. It now counts from the process start, like `mcpx_uptime_seconds` in `/metrics` (#298).
 
 - `mcpx scan` no longer reports MCPX008 for a tool icon (`icons[].src` of the tool's top-level `icons` array) that is a real inline image: a data URI or base64 that fully decodes as a PNG, JPEG or GIF, or is a well-formed WebP container, with no run of 200+ printable characters, or an SVG. The declared MIME type is not trusted, images over 1 MiB are still reported, and the same blob in any other field is flagged. SVG text is still checked by the other rules (tags removed, character references decoded in text and attributes, Unicode spaces normalised) and its own opaque blobs are reported. The text-run check is a heuristic: data hidden in pixel data or metadata below it is not detected (#308).
