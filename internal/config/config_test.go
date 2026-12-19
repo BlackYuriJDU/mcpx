@@ -663,6 +663,24 @@ tracing:
 			}
 		})
 	}
+	// A path, a trailing slash or whitespace also ends up in the URL host and
+	// breaks every export, so they are rejected the same way.
+	for name, ep := range map[string]string{
+		"path":           "localhost:4318/v1/traces",
+		"trailing slash": "localhost:4318/",
+		"leading space":  " localhost:4318",
+		"trailing tab":   "localhost:4318\t",
+	} {
+		t.Run("endpoint with "+name, func(t *testing.T) {
+			_, err := loadFromStringErr("servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n  enabled: true\n  endpoint: \"" + ep + "\"\n")
+			if err == nil {
+				t.Fatalf("endpoint %q accepted", ep)
+			}
+			if !strings.Contains(err.Error(), "tracing.endpoint") {
+				t.Errorf("error = %q, want it to name tracing.endpoint", err)
+			}
+		})
+	}
 	for _, ep := range []string{"localhost:4318", "collector", "[::1]:4318"} {
 		if _, err := loadFromStringErr("servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n  enabled: true\n  endpoint: \"" + ep + "\"\n"); err != nil {
 			t.Errorf("endpoint %q rejected: %v", ep, err)
