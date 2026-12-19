@@ -670,6 +670,9 @@ tracing:
 		"trailing slash": "localhost:4318/",
 		"leading space":  " localhost:4318",
 		"trailing tab":   "localhost:4318\t",
+		// YAML escapes, so the loaded value really ends in CR or LF.
+		"trailing CR": `localhost:4318\r`,
+		"trailing LF": `localhost:4318\n`,
 	} {
 		t.Run("endpoint with "+name, func(t *testing.T) {
 			_, err := loadFromStringErr("servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n  enabled: true\n  endpoint: \"" + ep + "\"\n")

@@ -1246,7 +1246,7 @@ func (c *Config) Validate() error {
 		// the scheme and path itself, so a scheme, a path or whitespace loads
 		// but every export fails (#299). The value is not echoed: a URL may
 		// carry a user name and password.
-		if tr.Exporter != "stdout" && strings.ContainsAny(tr.Endpoint, "/ \t") {
+		if tr.Exporter != "stdout" && strings.ContainsAny(tr.Endpoint, "/ \t\r\n") {
 			return fmt.Errorf("tracing.endpoint must be host:port without a scheme, for example \"localhost:4318\"; set tracing.insecure: false to use HTTPS")
 		}
 		if tr.SampleRatio != nil {
