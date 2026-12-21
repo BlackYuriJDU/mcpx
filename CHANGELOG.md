@@ -17,8 +17,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- `tracing.endpoint` must now be `host:port` with a non-empty host and a numeric port from 1 to 65535. A query, fragment, user info, a missing or non-numeric port, or a port out of range is rejected at load time instead of breaking every OTLP export; the error does not echo the value (#342).
+- `mcpx scan`: MCPX008 icon exemption now caps total printable ASCII text (runs of 8+ characters) across non-pixel metadata chunks (PNG non-image chunks, JPEG `COM`/`APPn`, all GIF extensions, WebP non-image chunks) at 512 bytes (#324).
+- `tracing.endpoint` with a port must now be `host:port` with a non-empty host and a numeric port from 1 to 65535. A query, fragment, user info, an empty or non-numeric port, a port out of range, or an unbracketed IPv6 address is rejected at load time instead of breaking every OTLP export; the error does not echo the value. A bare host with no port (`collector`, `[::1]`) still loads, so the exporter's default port keeps working (#342).
 - OpenAPI query array parameters with `style: pipeDelimited` or `style: spaceDelimited` now join values with `|` or a space instead of a comma (#293).
+- OpenAPI `pipeDelimited` and `spaceDelimited` query arrays now keep an `explode: true` set in the spec (values are repeated, as for `form`); `explode` still defaults to `false` when the spec does not set it. Spaces in query values are sent as `%20` instead of `+`, so `spaceDelimited` gives `ids=1%202`. An empty array with a delimited or `form` `explode: false` style is now omitted, as the exploded form already was, instead of being sent as `ids=` (#341).
+
 
 - A `tracing.endpoint` that is not a plain `host:port`, such as `http://localhost:4318`, `localhost:4318/v1/traces` or a value with spaces or line breaks, now fails the config load with an error that shows the `host:port` form. Such a config started before, but every trace export failed. **Upgrade note:** remove any `http://` or `https://`, path, spaces or line breaks from `tracing.endpoint` (use `tracing.insecure: false` for HTTPS), or the gateway will not start; a rejected reload keeps the running config (#299).
 

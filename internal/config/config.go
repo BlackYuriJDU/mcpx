@@ -1536,16 +1536,29 @@ func validatePolicy(p *Policy, where string) error {
 	return nil
 }
 
-// validTracingEndpoint reports whether v is a host:port pair the OTLP
-// exporter can use as its URL host: a non-empty host with no scheme, path,
-// query, fragment, user info or whitespace, and a numeric port from 1 to
-// 65535. Bracketed IPv6 literals such as "[::1]:4317" are accepted.
+// validTracingEndpoint reports whether v is something the OTLP exporter can
+// use as its URL host: a non-empty host with no scheme, path, query,
+// fragment, user info or whitespace, optionally followed by a numeric port
+// from 1 to 65535. Bracketed IPv6 literals such as "[::1]:4317" and "[::1]"
+// are accepted. A host with no port is dialed on the exporter's default port
+// (80 with insecure: true, 443 otherwise).
 func validTracingEndpoint(v string) bool {
 	if strings.ContainsAny(v, "/?#@ \t\r\n") {
 		return false
 	}
 	host, port, err := net.SplitHostPort(v)
-	if err != nil || host == "" {
+	if err != nil {
+		// No port: a bare host, which the exporter dials on its default
+		// port. A bracketed IPv6 literal must parse; anything else may not
+		// contain ':' (an unbracketed IPv6 address with a port, or an
+		// empty port, is ambiguous) or stray brackets.
+		if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+			addr, perr := netip.ParseAddr(v[1 : len(v)-1])
+			return perr == nil && addr.Is6()
+		}
+		return v != "" && !strings.ContainsAny(v, ":[]")
+	}
+	if host == "" {
 		return false
 	}
 	n, err := strconv.Atoi(port)

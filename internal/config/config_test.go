@@ -679,13 +679,15 @@ tracing:
 		"fragment":         "localhost:4318#frag",
 		"user info":        "user:pw@localhost:4318",
 		"non-numeric port": "localhost:abc",
-		"no port":          "collector",
 		"empty port":       "localhost:",
 		"empty host":       ":4318",
 		"port zero":        "localhost:0",
 		"port too large":   "localhost:65536",
 		"signed port":      "localhost:+4318",
 		"unbracketed IPv6": "::1:4317",
+		"bare IPv6":        "::1",
+		"bad bracket":      "[collector]",
+		"open bracket":     "[::1",
 	} {
 		t.Run("endpoint with "+name, func(t *testing.T) {
 			_, err := loadFromStringErr("servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n  enabled: true\n  endpoint: \"" + ep + "\"\n")
@@ -700,7 +702,9 @@ tracing:
 			}
 		})
 	}
-	for _, ep := range []string{"localhost:4318", "otel-collector:4317", "[::1]:4317", "127.0.0.1:65535", "collector.example.com:1"} {
+	for _, ep := range []string{"localhost:4318", "otel-collector:4317", "[::1]:4317", "127.0.0.1:65535", "collector.example.com:1",
+		// A host with no port is dialed on the exporter's default port.
+		"collector", "otel.example.com", "[::1]"} {
 		if _, err := loadFromStringErr("servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n  enabled: true\n  endpoint: \"" + ep + "\"\n"); err != nil {
 			t.Errorf("endpoint %q rejected: %v", ep, err)
 		}
