@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1243,10 +1244,11 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("tracing.endpoint is required when tracing.exporter is \"otlp\"")
 		}
 		// The OTLP exporter puts the value straight into the URL host and adds
-		// the scheme and path itself, so a scheme, a path or whitespace loads
-		// but every export fails (#299). The value is not echoed: a URL may
+		// the scheme and path itself, so a scheme, a path, a query, a fragment,
+		// user info, whitespace or a bad port loads but every export fails
+		// (#299, #342). The value is not echoed: a URL may
 		// carry a user name and password.
-		if tr.Exporter != "stdout" && strings.ContainsAny(tr.Endpoint, "/ \t\r\n") {
+		if tr.Exporter != "stdout" && !validTracingEndpoint(tr.Endpoint) {
 			return fmt.Errorf("tracing.endpoint must be host:port without a scheme, for example \"localhost:4318\"; set tracing.insecure: false to use HTTPS")
 		}
 		if tr.SampleRatio != nil {
@@ -1532,4 +1534,24 @@ func validatePolicy(p *Policy, where string) error {
 		}
 	}
 	return nil
+}
+
+// validTracingEndpoint reports whether v is a host:port pair the OTLP
+// exporter can use as its URL host: a non-empty host with no scheme, path,
+// query, fragment, user info or whitespace, and a numeric port from 1 to
+// 65535. Bracketed IPv6 literals such as "[::1]:4317" are accepted.
+func validTracingEndpoint(v string) bool {
+	if strings.ContainsAny(v, "/?#@ \t\r\n") {
+		return false
+	}
+	host, port, err := net.SplitHostPort(v)
+	if err != nil || host == "" {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return false
+	}
+	// Atoi accepts a leading sign, which is not a valid URL port.
+	return port[0] >= '0' && port[0] <= '9'
 }
