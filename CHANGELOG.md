@@ -17,6 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `mcpx scan`: MCPX008 no longer reports normal PNG icons whose editor wrote an XMP packet (`XML:com.adobe.xmp`) or a hex `Raw profile type exif` chunk. Those chunks are counted by content: the decoded profile bytes, and the XMP text and attribute values without element names and namespace URIs. A chunk with these keywords that does not have that shape, or that carries instructions (also hex-encoded), is still reported (#353).
 - `mcpx scan`: MCPX008 icon exemption now caps total printable ASCII text (runs of 8+ characters) across non-pixel metadata chunks (PNG non-image chunks, JPEG `COM`/`APPn`, all GIF extensions, WebP non-image chunks) at 512 bytes (#324).
 - OpenAPI query array parameters with `style: pipeDelimited` or `style: spaceDelimited` now join values with `|` or a space instead of a comma (#293).
 - OpenAPI `pipeDelimited` and `spaceDelimited` query arrays now keep an `explode: true` set in the spec (values are repeated, as for `form`); `explode` still defaults to `false` when the spec does not set it. Spaces in query values are sent as `%20` instead of `+`, so `spaceDelimited` gives `ids=1%202`. An empty array with a delimited or `form` `explode: false` style is now omitted, as the exploded form already was, instead of being sent as `ids=` (#341).

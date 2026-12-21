@@ -93,7 +93,17 @@ all WebP chunks except image chunks; WebP `VP8 `, `ALPH`, `ANIM` and `ANMF`
 payloads are not counted). Compressed PNG text chunks (`iCCP`, `zTXt`,
 compressed `iTXt`) are decompressed and counted, including any bytes after the
 zlib stream, but only up to 64 KiB decompressed per chunk; a chunk that
-decompresses to more is rejected. Text broken into runs shorter than 8
+decompresses to more is rejected. Two kinds of editor-written PNG text are
+counted by what they carry rather than as written (#353): for a `zTXt`, `iTXt`
+or `tEXt` chunk with the keyword `Raw profile type <name>` whose text has the
+ImageMagick layout (`\n<name>\n<length>\n` then hex digits that decode to
+exactly that length), the decoded bytes are counted instead of the hex; for an
+`XML:com.adobe.xmp` chunk whose text parses as XML, the character data,
+attribute values, comments and processing instructions are counted, joined by
+spaces, but not element names or namespace URIs (up to 16 declarations of at
+most 100 bytes without whitespace; others count as text). A chunk with one of
+these keywords whose text does not have that shape is counted as written, so
+the keyword alone exempts nothing. Text broken into runs shorter than 8
 characters is not counted by this cap (an accepted trade-off). Non-ASCII text
 (such as UTF-8 CJK) is not counted by this cap. The declared
 MIME type is not trusted, and the same blob in any other field is still

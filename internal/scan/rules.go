@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -703,7 +704,13 @@ func pngMetadataOK(data []byte) bool {
 			if counter.Exceeded() {
 				return false
 			}
-			if !zlibPrintableASCII(payload[nul+2:], &counter) {
+			if countedByContent(payload[:nul]) {
+				text, ok := inflateIconText(payload[nul+2:])
+				if !ok {
+					return false
+				}
+				countPNGText(payload[:nul], text, &counter)
+			} else if !zlibPrintableASCII(payload[nul+2:], &counter) {
 				return false
 			}
 		case "iTXt":
@@ -737,13 +744,18 @@ func pngMetadataOK(data []byte) bool {
 			}
 			switch compFlag {
 			case 0:
-				counter.Add(text)
-				counter.Break()
+				countPNGText(payload[:nul1], text, &counter)
 			case 1:
 				if compMethod != 0 {
 					return false
 				}
-				if !zlibPrintableASCII(text, &counter) {
+				if countedByContent(payload[:nul1]) {
+					inflated, ok := inflateIconText(text)
+					if !ok {
+						return false
+					}
+					countPNGText(payload[:nul1], inflated, &counter)
+				} else if !zlibPrintableASCII(text, &counter) {
 					return false
 				}
 			default:
@@ -764,6 +776,15 @@ func pngMetadataOK(data []byte) bool {
 			}
 		case "IEND":
 			return pos == len(data) && n == 0 && !counter.Exceeded()
+		case "tEXt":
+			if nul := bytes.IndexByte(payload, 0); nul >= 0 && countedByContent(payload[:nul]) {
+				counter.Add(payload[:nul])
+				counter.Break()
+				countPNGText(payload[:nul], payload[nul+1:], &counter)
+			} else {
+				counter.Add(payload)
+				counter.Break()
+			}
 		default:
 			counter.Add(payload)
 			counter.Break()
@@ -773,6 +794,159 @@ func pngMetadataOK(data []byte) bool {
 		}
 	}
 	return false
+}
+
+// Editors write two kinds of large, machine-made text into normal icons (#353):
+// an XMP packet (keyword "XML:com.adobe.xmp") and a hex dump of an EXIF or
+// other profile (keyword "Raw profile type <name>"). Their text is counted by
+// what it carries, not as written: the keyword alone proves nothing, since
+// anyone can put it in front of their own text, so a chunk whose text does not
+// have the expected shape is counted as written.
+const (
+	xmpKeyword        = "XML:com.adobe.xmp"
+	rawProfilePrefix  = "Raw profile type "
+	maxXMPURIValue    = 100 // a namespace URI longer than this is counted as text
+	maxXMPNamespaces  = 16  // namespace URIs past this many are counted as text
+	maxRawProfileName = 32
+)
+
+func countedByContent(keyword []byte) bool {
+	k := string(keyword)
+	return k == xmpKeyword || strings.HasPrefix(k, rawProfilePrefix)
+}
+
+// countPNGText adds a text chunk's text to counter. For a valid raw profile
+// only the decoded bytes count; for an XMP packet that parses, only its
+// character data, attribute values, comments and processing instructions
+// count, not element names or namespace URIs. Anything else counts as written.
+func countPNGText(keyword, text []byte, counter *printableRunCounter) {
+	switch k := string(keyword); {
+	case k == xmpKeyword:
+		if countXMPText(text, counter) {
+			return
+		}
+	case strings.HasPrefix(k, rawProfilePrefix):
+		if name, decoded, ok := decodeRawProfile(text); ok {
+			counter.Add(name)
+			counter.Break()
+			counter.Add(decoded)
+			counter.Break()
+			return
+		}
+	}
+	counter.Add(text)
+	counter.Break()
+}
+
+// decodeRawProfile parses the layout ImageMagick and exiftool write:
+// "\n<name>\n<decoded length>\n<hex digits, in lines>\n". It reports false
+// unless the hex decodes to exactly the declared length.
+func decodeRawProfile(text []byte) (name, decoded []byte, ok bool) {
+	if len(text) == 0 || text[0] != '\n' {
+		return nil, nil, false
+	}
+	parts := bytes.SplitN(text[1:], []byte("\n"), 3)
+	if len(parts) != 3 || len(parts[0]) == 0 || len(parts[0]) > maxRawProfileName {
+		return nil, nil, false
+	}
+	if bytes.IndexFunc(parts[0], func(r rune) bool { return !rawProfileNameChar(r) }) >= 0 {
+		return nil, nil, false
+	}
+	n, err := strconv.Atoi(string(bytes.TrimSpace(parts[1])))
+	if err != nil || n < 0 || n > maxIconMetadataDecompress {
+		return nil, nil, false
+	}
+	digits := bytes.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
+			return -1
+		}
+		return r
+	}, parts[2])
+	if len(digits) != 2*n {
+		return nil, nil, false
+	}
+	decoded = make([]byte, n)
+	if _, err := hex.Decode(decoded, digits); err != nil {
+		return nil, nil, false
+	}
+	return parts[0], decoded, true
+}
+
+func rawProfileNameChar(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.'
+}
+
+// countXMPText counts an XMP packet's content and reports whether it parsed.
+// Values are joined by a space, not counted one by one, so prose split across
+// many short attributes still forms one run. On a parse error counter is left
+// as it was, for the caller to count the raw text.
+func countXMPText(text []byte, counter *printableRunCounter) bool {
+	c := *counter
+	add := func(b []byte) {
+		if len(bytes.TrimSpace(b)) == 0 {
+			return
+		}
+		c.Add(b)
+		c.Add([]byte(" "))
+	}
+	namespaces := 0
+	d := xml.NewDecoder(bytes.NewReader(text))
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return false
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			for _, a := range t.Attr {
+				if (a.Name.Space == "xmlns" || a.Name.Space == "" && a.Name.Local == "xmlns") &&
+					len(a.Value) <= maxXMPURIValue && !strings.ContainsAny(a.Value, " \t\r\n") &&
+					namespaces < maxXMPNamespaces {
+					namespaces++
+					continue
+				}
+				add([]byte(a.Value))
+			}
+		case xml.CharData:
+			add(t)
+		case xml.Comment:
+			add(t)
+		case xml.ProcInst:
+			add(t.Inst)
+		case xml.Directive:
+			add(t)
+		}
+	}
+	c.Break()
+	*counter = c
+	return true
+}
+
+// inflateIconText returns a zlib stream's text plus any bytes after the
+// stream (still chunk payload, so they count too), bounded like
+// zlibPrintableASCII.
+func inflateIconText(src []byte) ([]byte, bool) {
+	br := bytes.NewReader(src)
+	zr, err := zlib.NewReader(br)
+	if err != nil {
+		return nil, false
+	}
+	defer zr.Close()
+	out, err := io.ReadAll(io.LimitReader(zr, maxIconMetadataDecompress+1))
+	if err != nil || len(out) > maxIconMetadataDecompress {
+		return nil, false
+	}
+	if br.Len() > 0 {
+		tail := make([]byte, br.Len())
+		if _, err := io.ReadFull(br, tail); err != nil {
+			return nil, false
+		}
+		out = append(append(out, 0), tail...)
+	}
+	return out, true
 }
 
 func jpegMetadataOK(data []byte) bool {
