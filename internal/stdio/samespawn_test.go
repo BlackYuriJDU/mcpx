@@ -35,10 +35,18 @@ func TestSameSpawnCoversEveryConfigField(t *testing.T) {
 			t.Errorf("Config.%s is not in spawnFields: decide whether sameSpawn compares it, then list it", f.Name)
 			continue
 		}
-		var base, changed Config
-		if v := differentValue(f.Type); v.IsValid() {
-			reflect.ValueOf(&changed).Elem().Field(i).Set(v)
+		if !f.IsExported() {
+			// reflect cannot set an unexported field from this test.
+			t.Errorf("Config.%s is unexported: this test cannot change it; export it or check it by hand", f.Name)
+			continue
 		}
+		v := differentValue(f.Type)
+		if !v.IsValid() {
+			t.Errorf("cannot build a different value for Config.%s (type %s): extend differentValue", f.Name, f.Type)
+			continue
+		}
+		var base, changed Config
+		reflect.ValueOf(&changed).Elem().Field(i).Set(v)
 		// A field that affects the spawn must make sameSpawn false, and one
 		// that does not must leave it true.
 		if got := base.sameSpawn(&changed); got == affectsSpawn {
@@ -52,7 +60,9 @@ func TestSameSpawnCoversEveryConfigField(t *testing.T) {
 }
 
 // differentValue returns a value that differs from the zero Config field of
-// type t. It is invalid for a type this test cannot build one for.
+// type t: for a pointer or func field that is a non-nil value, so a sameSpawn
+// that compares it (by identity or against nil) is caught. It is invalid for a
+// type this test cannot build one for (struct, interface, channel, ...).
 func differentValue(t reflect.Type) reflect.Value {
 	switch t.Kind() {
 	case reflect.String:
@@ -67,6 +77,16 @@ func differentValue(t reflect.Type) reflect.Value {
 		m := reflect.MakeMap(t)
 		m.SetMapIndex(reflect.ValueOf("x").Convert(t.Key()), reflect.ValueOf("x").Convert(t.Elem()))
 		return m
+	case reflect.Pointer: // *slog.Logger
+		return reflect.New(t.Elem())
+	case reflect.Func: // OnStderr, OnInvalidJSON
+		return reflect.MakeFunc(t, func([]reflect.Value) []reflect.Value {
+			out := make([]reflect.Value, t.NumOut())
+			for i := range out {
+				out[i] = reflect.Zero(t.Out(i))
+			}
+			return out
+		})
 	}
 	return reflect.Value{}
 }
