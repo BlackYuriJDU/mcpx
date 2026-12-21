@@ -1,6 +1,7 @@
 package proxy_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -28,6 +29,14 @@ import (
 // reply carries headers the gateway must not pass into a 502.
 func brokenReplyBackend(t *testing.T, mode string) (url string, broken *atomic.Bool) {
 	t.Helper()
+	return brokenReplyBackendNotify(t, mode, nil)
+}
+
+// brokenReplyBackendNotify is brokenReplyBackend that also sends on received
+// (when not nil) once a stalled reply has started, i.e. the gateway is holding
+// it. Tests wait on that instead of on the clock.
+func brokenReplyBackendNotify(t *testing.T, mode string, received chan<- struct{}) (url string, broken *atomic.Bool) {
+	t.Helper()
 	broken = new(atomic.Bool)
 	broken.Store(true)
 	stop := make(chan struct{})
@@ -48,6 +57,9 @@ func brokenReplyBackend(t *testing.T, mode string) (url string, broken *atomic.B
 		case "stall": // some bytes, then nothing
 			io.WriteString(w, `{"jsonrpc":"2.0","id":1,`)
 			w.(http.Flusher).Flush()
+			if received != nil {
+				received <- struct{}{}
+			}
 			select {
 			case <-r.Context().Done():
 			case <-stop:
@@ -203,19 +215,38 @@ func TestHeldReplyThatFailsGets502(t *testing.T) {
 // The client leaves while the reply is held: nothing to answer, nothing counted
 // against the backend, and the gateway keeps serving.
 func TestHeldReplyAbandonedByClientIsNotABackendFailure(t *testing.T) {
-	url, broken := brokenReplyBackend(t, "stall")
+	received := make(chan struct{}, 1)
+	url, broken := brokenReplyBackendNotify(t, "stall", received)
 	front, _ := brokenReplyGateway(t, url, 5*time.Second)
 	// Twice, so that counting an abandoned reply as a failure would open the
-	// circuit (failure_threshold is 2).
+	// circuit (failure_threshold is 2). The client leaves once the backend has
+	// started the reply the gateway holds, not after a fixed delay (#318).
 	for i := 0; i < 2; i++ {
-		req, _ := http.NewRequest(http.MethodPost, front+"/mcp/up", strings.NewReader(searchCall))
+		ctx, cancel := context.WithCancel(context.Background())
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, front+"/mcp/up", strings.NewReader(searchCall))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", "")
-		resp, err := (&http.Client{Timeout: 300 * time.Millisecond}).Do(req)
-		if err == nil {
-			resp.Body.Close()
-			t.Fatal("expected the client to time out")
+		done := make(chan error, 1)
+		go func() {
+			resp, err := http.DefaultClient.Do(req)
+			if err == nil {
+				resp.Body.Close()
+			}
+			done <- err
+		}()
+		select {
+		case <-received:
+		case err := <-done:
+			cancel()
+			t.Fatalf("call %d was answered (err %v) before the backend started the held reply", i, err)
+		case <-time.After(10 * time.Second):
+			cancel()
+			t.Fatalf("call %d never reached the backend", i)
+		}
+		cancel()
+		if err := <-done; err == nil {
+			t.Fatalf("call %d: expected the abandoned request to end with an error", i)
 		}
 	}
 	broken.Store(false)
