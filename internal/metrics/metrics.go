@@ -428,7 +428,6 @@ func (c *Collector) getOrCreateCounter(m map[string]*atomic.Int64, key string) *
 	return counter
 }
 
-// writeCounterMap writes all entries in a counter map in sorted order.
 // writeBreakerState writes mcpx_breaker_state, reading each server's state
 // from its SetBreakerStateFunc when one is set and the stored value if not.
 func (c *Collector) writeBreakerState(b *strings.Builder) {
@@ -458,6 +457,7 @@ func (c *Collector) writeBreakerState(b *strings.Builder) {
 	}
 }
 
+// writeCounterMap writes all entries in a counter map in sorted order.
 func (c *Collector) writeCounterMap(b *strings.Builder, name string, m map[string]*atomic.Int64) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
