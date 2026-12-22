@@ -688,6 +688,9 @@ tracing:
 		"bare IPv6":        "::1",
 		"bad bracket":      "[collector]",
 		"open bracket":     "[::1",
+		// Brackets are only for an IPv6 literal, with or without a port.
+		"bracketed name with port": "[host]:80",
+		"bracketed IPv4 with port": "[1.2.3.4]:4317",
 	} {
 		t.Run("endpoint with "+name, func(t *testing.T) {
 			_, err := loadFromStringErr("servers:\n  - name: test\n    url: http://localhost:3001\ntracing:\n  enabled: true\n  endpoint: \"" + ep + "\"\n")

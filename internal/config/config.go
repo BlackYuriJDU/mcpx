@@ -1561,6 +1561,14 @@ func validTracingEndpoint(v string) bool {
 	if host == "" {
 		return false
 	}
+	// SplitHostPort drops the brackets, so "[host]:80" and "[1.2.3.4]:4317"
+	// would pass as host:port; brackets are only for an IPv6 literal.
+	if strings.HasPrefix(v, "[") {
+		addr, perr := netip.ParseAddr(host)
+		if perr != nil || !addr.Is6() {
+			return false
+		}
+	}
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {
 		return false
