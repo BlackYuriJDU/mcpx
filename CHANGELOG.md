@@ -17,6 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `mcpx scan`: two config entries with the same URL are no longer merged when their header names differ, so an entry that sends `Authorization` is scanned (and rated high by `insecure-transport`) instead of being dropped behind one with no headers. Only header names count; values are never compared or shown (#230).
 - `mcpx scan`: MCPX008 icon exemption now caps total printable ASCII text (runs of 8+ characters) across non-pixel metadata chunks (PNG non-image chunks, JPEG `COM`/`APPn`, all GIF extensions, WebP non-image chunks) at 512 bytes (#324).
 - `mcpx_breaker_state` is now computed at scrape time: an open breaker whose cooldown has passed reports `2` (half-open) even when no request has reached the backend since, so `McpxBackendBreakerOpen` no longer keeps firing on an idle backend. A scrape never changes the breaker. The shipped `McpxBackendBreakerOpen` rule now uses `min_over_time(mcpx_breaker_state[1m]) == 1`, so a down backend that keeps getting traffic still alerts even though scrapes between a cooldown and the next failed probe read `2`; update copies of the rule (#286).
 - OpenAPI query array parameters with `style: pipeDelimited` or `style: spaceDelimited` now join values with `|` or a space instead of a comma (#293).
