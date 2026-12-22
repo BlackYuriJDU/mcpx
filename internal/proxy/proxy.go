@@ -1126,7 +1126,13 @@ func (g *Gateway) serveStdio(w http.ResponseWriter, r *http.Request, b *Backend,
 			entry.Allowed = false
 			entry.Reason = err.Error()
 		}
-		g.recordBackendFailure(b.Name)
+		// A client that left (its context cancelled) says nothing about the
+		// server, so it must not open the circuit (#239). request_timeout is
+		// a plain error from Call and still counts. If this request was the
+		// half-open probe, the deferred Release gives its slot back.
+		if backendFault(r, err, nil, true) {
+			g.recordBackendFailure(b.Name)
+		}
 		finish(http.StatusBadGateway)
 		httperr.WriteRPC(w, http.StatusBadGateway, mreq.ID, -32000, "upstream error: "+err.Error())
 		return

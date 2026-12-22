@@ -33,6 +33,7 @@ Two things to check if you run mcpx in front of an OpenAPI backend or a Promethe
 
 ### Fixed
 
+- A client that disconnects during a call to a stdio server no longer counts as a backend failure for the circuit breaker, so a flaky client can't open the circuit for a healthy server. A server that misses `request_timeout` still counts (#239).
 - **Behaviour change:** an OpenAPI spec file with more than one YAML document is now rejected at load time with the same error as a multi-document config file. Before, mcpx used the first document and silently dropped the rest. An empty trailing document (a final `---` or a comment-only document) is still accepted (#198).
 - `mcpx scan`: two config entries with the same URL are no longer merged when their header names differ, so an entry that sends `Authorization` is scanned (and rated high by `insecure-transport`) instead of being dropped behind one with no headers. Only header names count; values are never compared or shown (#230).
 - Latency histograms now expose every bucket, including `+Inf`, plus sum and count at zero for configured servers at startup and on successful reloads (#290, histogram portion). Existing observations survive reloads, and rejected reloads leave histogram samples unchanged. A server first observed at runtime also gets every bucket, preventing gaps when its first requests are slow. Other labelled counters remain lazy.
